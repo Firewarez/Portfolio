@@ -1,6 +1,5 @@
 <!DOCTYPE html>
-<html lang="">
-
+<html lang="pt-BR" prefix="og: https://ogp.me/ns#">
 <head>
   <!-- Google Tag Manager -->
   <script>(function (w, d, s, l, i) {
@@ -16,42 +15,61 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
 
-  <!-- SEO Meta Tags -->
-  <meta name="description"
-    content="Portfolio of Arthur Barcelos, a Full Stack Developer studying Computer Science at Unipê. Specializing in React, Node.js, Java, and PostgreSQL.">
-  <meta name="keywords"
-    content="Arthur Barcelos, Arthur Barcelos de Lucena,  Full Stack Developer, Web Developer, Portfolio, React, Node.js, Java, PostgreSQL, Vue, Software Engineer, Unipê">
-  <meta name="author" content="Arthur Barcelos">
-  <meta name="robots" content="index, follow">
+  <% const seo = htmlWebpackPlugin.options.seo %>
+  <title><%- seo.title %></title>
+  <meta name="description" content="<%- seo.description %>">
+  <meta name="author" content="<%- seo.name %>">
+  <link rel="canonical" href="<%- seo.canonical %>">
 
-  <!-- Open Graph / Social Sharing Meta Tags -->
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Arthur Barcelos | Full Stack Developer">
-  <meta property="og:description"
-    content="Portfolio of Arthur Barcelos, a Full Stack Developer studying Computer Science at Unipê. Specializing in React, Node.js, Java, and PostgreSQL.">
-  <meta property="og:site_name" content="Arthur Barcelos Portfolio">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Portfólio de <%- seo.name %>">
+  <meta property="og:title" content="<%- seo.title %>">
+  <meta property="og:description" content="<%- seo.description %>">
+  <meta property="og:url" content="<%- seo.canonical %>">
+  <meta property="og:image" content="<%- seo.shareImage %>">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="<%- seo.shareImageAlt %>">
 
-  <!-- Twitter Card Meta Tags -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Arthur Barcelos | Full Stack Developer">
-  <meta name="twitter:description"
-    content="Portfolio of Arthur Barcelos, a Full Stack Developer studying Computer Science at Unipê. Specializing in React, Node.js, Java, and PostgreSQL.">
+  <meta name="twitter:title" content="<%- seo.title %>">
+  <meta name="twitter:description" content="<%- seo.description %>">
+  <meta name="twitter:image" content="<%- seo.shareImage %>">
+  <meta name="twitter:image:alt" content="<%- seo.shareImageAlt %>">
+  <script type="application/ld+json"><%= seo.schema %></script>
 
   <link rel="icon" href="<%= BASE_URL %>favicon.ico">
-  <title>Arthur Barcelos | Full Stack Developer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
 </head>
-
 <body>
   <!-- Google Tag Manager (noscript) -->
   <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-57ZGLWWV" height="0" width="0"
       style="display:none;visibility:hidden"></iframe></noscript>
   <!-- End Google Tag Manager (noscript) -->
   <noscript>
-    <strong>We're sorry but <%= htmlWebpackPlugin.options.title %> doesn't work properly without JavaScript enabled.
-        Please enable it to continue.</strong>
+    <main class="shell noscript-content">
+      <h1><%- seo.name %></h1>
+      <p><%- seo.profile.role %></p>
+      <p><%- seo.profile.headline %></p>
+      <h2>Projetos</h2>
+      <ul>
+        <% seo.projects.forEach(project => { %>
+          <li><a href="<%- project.url %>"><%- project.title %></a> — <%- project.description %></li>
+        <% }) %>
+      </ul>
+      <h2>Contato</h2>
+      <ul>
+        <% seo.links.forEach(link => { %>
+          <li><a href="<%- link.url %>"><%- link.label %></a></li>
+        <% }) %>
+        <li><a href="<%= BASE_URL %>Curriculum%20Vitae.pdf">Baixar currículo</a></li>
+      </ul>
+    </main>
   </noscript>
   <div id="app"></div>
-  <!-- built files will be auto injected -->
 </body>
-
 </html>

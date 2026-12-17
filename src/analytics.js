@@ -1,4 +1,4 @@
-const API_URL = process.env.VUE_APP_API_URL || 'https://portfolio-h0j5.onrender.com';
+import { API_URL } from './api';
 
 function getSessionId() {
   var key = 'portfolio_sid';
@@ -11,6 +11,7 @@ function getSessionId() {
 }
 
 export function trackPageView(path) {
+  if (!API_URL) return;
   try {
     var payload = {
       path: path || window.location.pathname,

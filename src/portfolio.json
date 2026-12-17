@@ -1,0 +1,84 @@
+{
+  "profile": {
+    "givenName": "Arthur",
+    "familyName": "Barcelos",
+    "role": "Desenvolvedor Full Stack Júnior",
+    "headline": "Desenvolvo, sustento e evoluo aplicações web e APIs REST com C#/.NET, Java, Node.js, React e PostgreSQL.",
+    "description": "Portfólio de Arthur Barcelos, desenvolvedor full stack júnior. Projetos de aplicações web, APIs REST, bancos de dados relacionais, trajetória profissional e contato.",
+    "about": [
+      "Sou Arthur Barcelos, desenvolvedor Full Stack e graduando em Ciência da Computação, com experiência prática na criação, sustentação e refatoração de sistemas web em produção.",
+      "Atuo de ponta a ponta entre APIs REST, regras de negócio, interfaces funcionais, bancos relacionais e automação de deploys (CI/CD). Busco resolver problemas reais com arquitetura limpa, código sustentável e entregas confiáveis."
+    ]
+  },
+  "links": [
+    { "label": "LinkedIn", "url": "https://www.linkedin.com/in/arthurbarceloslucena/" },
+    { "label": "GitHub", "url": "https://github.com/Firewarez" },
+    { "label": "E-mail", "url": "mailto:arthurbarcelospb@gmail.com" }
+  ],
+  "journey": [
+    {
+      "id": "atual",
+      "period": "ago/2025 – atual",
+      "title": "Desenvolvedor Full Stack (PJ / Freelance)",
+      "place": "Funny Times Travel",
+      "text": "Sustentação, refatoração e evolução da plataforma web de e-commerce de viagens em produção (PHP/CodeIgniter, JavaScript e MySQL), além da automação de fluxos de captura de leads integrados ao CRM e pipelines de deploy com GitLab CI/CD."
+    },
+    {
+      "id": "marco",
+      "period": "2026",
+      "title": "Extensão Universitária — Computação e Robótica",
+      "place": "Programa ECS · Unipê",
+      "text": "Atuação no ensino de computação básica e robótica introdutória para crianças e adolescentes, desenvolvendo didática, comunicação técnica e mentoria."
+    },
+    {
+      "id": "formacao",
+      "period": "fev/2024 – dez/2027 (previsão)",
+      "title": "Bacharelado em Ciência da Computação",
+      "place": "Centro Universitário Unipê",
+      "text": "Formação focada em engenharia de software, estruturas de dados e arquitetura de sistemas, complementada por intercâmbio acadêmico em Ciência da Computação na Cheshire College South and West (Inglaterra)."
+    }
+  ],
+  "projects": [
+    {
+      "id": "multimobi",
+      "title": "MultiMobi",
+      "category": "Destaque · Mobilidade urbana",
+      "summary": "Monitoramento urbano, rotas e transporte público na região metropolitana de João Pessoa.",
+      "description": "Aplicação voltada ao monitoramento urbano, segurança e transporte público da região metropolitana de João Pessoa, com foco em consulta de rotas e acompanhamento em tempo real.",
+      "stack": [".NET", "Express.js", "React Native", "PostgreSQL"],
+      "url": "https://multi-bus-develop.vercel.app/",
+      "caseStudy": [
+        {
+          "label": "Minha contribuição",
+          "text": "Desenvolvimento da arquitetura backend, criação das APIs REST e modelagem do banco de dados relacional para consulta de rotas e monitoramento."
+        },
+        {
+          "label": "Decisão técnica",
+          "text": "Separação desacoplada entre serviços de API e interfaces web/mobile sobre PostgreSQL, permitindo evoluir módulos de forma independente e manter consistência dos dados."
+        },
+        {
+          "label": "Resultado",
+          "text": "Aplicação funcional publicada para consulta de linhas e rotas urbanas, servindo como base contínua de pesquisa e evolução do projeto."
+        }
+      ]
+    },
+    {
+      "id": "acsocial",
+      "title": "ACSocial",
+      "category": "Saúde & Gestão clínica",
+      "description": "Aplicação web desenvolvida para acompanhamento e comunicação entre médicos e pacientes, com agendamento de consultas e gestão clínica voltada à inclusão e reabilitação.",
+      "imageAlt": "Captura de tela da aplicação web ACSocial",
+      "stack": ["React", "Express.js", "PostgreSQL"],
+      "url": "https://acmaisaudepravoce.com/"
+    },
+    {
+      "id": "unpnews",
+      "title": "Unpnews",
+      "category": "Fórum universitário",
+      "description": "Fórum universitário com autenticação, publicações, notícias acadêmicas e sistema de comentários para interação e resolução de dúvidas entre graduandos.",
+      "imageAlt": "Captura de tela do fórum universitário Unpnews",
+      "stack": ["PHP", "MySQL", "Apache"],
+      "url": "https://unpnews.com/"
+    }
+  ]
+}

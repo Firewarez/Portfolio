@@ -1,157 +1,150 @@
-var express = require('express');
-var router = express.Router();
-var { PrismaClient } = require('@prisma/client');
-var prisma = new PrismaClient();
+const router = require('express').Router();
+const prisma = require('../prisma');
+const rateLimit = require('../rate-limit');
+const requireAdmin = require('../require-admin');
 
-// Rate limiting: simple in-memory store
-var ipHits = {};
-var RATE_WINDOW = 60000; // 1 min
-var RATE_LIMIT = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEDUP_MS = 30 * 60 * 1000;
+const MAX_ATTEMPTS = 3;
 
-function rateLimit(req, res, next) {
-  var ip = req.ip || req.connection.remoteAddress;
-  var now = Date.now();
-
-  if (!ipHits[ip] || now - ipHits[ip].start > RATE_WINDOW) {
-    ipHits[ip] = { start: now, count: 1 };
-  } else {
-    ipHits[ip].count++;
+async function recordView(data) {
+  const createdAt = { gte: new Date(Date.now() - DEDUP_MS) };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await prisma.$transaction(async tx => {
+        const existing = await tx.pageView.findFirst({
+          where: { sessionId: data.sessionId, path: data.path, createdAt },
+          select: { id: true },
+        });
+        if (existing) return { id: existing.id, deduplicated: true };
+        return tx.pageView.create({ data, select: { id: true } });
+      }, { isolationLevel: 'Serializable' });
+    } catch (err) {
+      if (err.code !== 'P2034' || attempt === MAX_ATTEMPTS) throw err;
+    }
   }
-
-  if (ipHits[ip].count > RATE_LIMIT) {
-    return res.status(429).json({ error: 'Too many requests' });
-  }
-  next();
 }
 
-// POST /api/analytics/pageview — track a page view
-router.post('/pageview', rateLimit, async function (req, res) {
-  try {
-    var { path, referrer, screenW, screenH, language, sessionId } = req.body;
-
-    if (!path || !sessionId) {
-      return res.status(400).json({ error: 'path and sessionId are required' });
-    }
-
-    // Sanitize inputs
-    var sanitized = {
-      path: String(path).substring(0, 500),
-      referrer: referrer ? String(referrer).substring(0, 1000) : null,
-      userAgent: req.headers['user-agent'] ? String(req.headers['user-agent']).substring(0, 500) : null,
-      screenW: typeof screenW === 'number' ? screenW : null,
-      screenH: typeof screenH === 'number' ? screenH : null,
-      language: language ? String(language).substring(0, 20) : null,
-      sessionId: String(sessionId).substring(0, 100),
-      device: parseDevice(req.headers['user-agent']),
-      browser: parseBrowser(req.headers['user-agent']),
-      os: parseOS(req.headers['user-agent']),
-    };
-
-    // Deduplicate: skip if same session+path was recorded in last 30 minutes
-    var thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000);
-    var existing = await prisma.pageView.findFirst({
-      where: {
-        sessionId: sanitized.sessionId,
-        path: sanitized.path,
-        createdAt: { gte: thirtyMinAgo },
-      },
-    });
-
-    if (existing) {
-      return res.status(200).json({ ok: true, id: existing.id, deduplicated: true });
-    }
-
-    var pageView = await prisma.pageView.create({ data: sanitized });
-
-    res.status(201).json({ ok: true, id: pageView.id });
-  } catch (err) {
-    console.error('Analytics error:', err);
-    res.status(500).json({ error: 'Failed to record' });
+router.post('/pageview', rateLimit(30), async (req, res) => {
+  const { path, referrer, screenW, screenH, language, sessionId } = req.body || {};
+  if (typeof path !== 'string' || !path.startsWith('/') || path.length > 500 ||
+      typeof sessionId !== 'string' || !/^[a-z0-9-]{1,100}$/i.test(sessionId)) {
+    return res.status(400).json({ error: 'A valid path and session ID are required.' });
   }
+
+  const userAgent = req.get('user-agent')?.slice(0, 500);
+  const data = {
+    path,
+    referrer: referrerOrigin(referrer),
+    userAgent,
+    screenW: screenSize(screenW),
+    screenH: screenSize(screenH),
+    language: typeof language === 'string' ? language.slice(0, 20) : null,
+    sessionId,
+    device: parseDevice(userAgent),
+    browser: parseBrowser(userAgent),
+    os: parseOS(userAgent),
+  };
+
+  const result = await recordView(data);
+  res.status(result.deduplicated ? 200 : 201).json({ ok: true, ...result });
 });
 
-// GET /api/analytics/summary — basic dashboard data
-router.get('/summary', async function (req, res) {
-  try {
-    var now = new Date();
-    var thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    var sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+router.get('/summary', requireAdmin, async (req, res) => {
+  const now = new Date();
+  const today = new Date(now);
+  today.setUTCHours(0, 0, 0, 0);
+  const chartStart = new Date(today.getTime() - 13 * DAY_MS);
+  const [totals, last30Views, last7Views, topPages, browsers, devices, osSystems, referrers, languages, dailyCounts] = await Promise.all([
+    prisma.$queryRaw`
+      SELECT COUNT(*)::int AS "totalViews", COUNT(DISTINCT "sessionId")::int AS "uniqueSessions"
+      FROM "PageView"
+    `,
+    prisma.pageView.count({ where: { createdAt: { gte: new Date(now.getTime() - 30 * DAY_MS) } } }),
+    prisma.pageView.count({ where: { createdAt: { gte: new Date(now.getTime() - 7 * DAY_MS) } } }),
+    breakdown('path', 10),
+    breakdown('browser', 5),
+    breakdown('device', 5),
+    breakdown('os', 5),
+    breakdown('referrer', 10),
+    breakdown('language', 5),
+    prisma.$queryRaw`
+      SELECT to_char("createdAt", 'YYYY-MM-DD') AS date, COUNT(*)::int AS views
+      FROM "PageView"
+      WHERE "createdAt" >= (${chartStart}::timestamptz AT TIME ZONE 'UTC')
+      GROUP BY 1
+    `,
+  ]);
+  const byDate = new Map(dailyCounts.map(day => [day.date, day.views]));
+  const dailyViews = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(chartStart.getTime() + index * DAY_MS).toISOString().slice(0, 10);
+    return { date, views: byDate.get(date) || 0 };
+  });
 
-    var [totalViews, last30Views, last7Views, uniqueSessions, topPages, browsers, devices, osSystems, referrers, languages, recentViews] = await Promise.all([
-      prisma.pageView.count(),
-      prisma.pageView.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
-      prisma.pageView.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
-      prisma.pageView.groupBy({ by: ['sessionId'], _count: true }),
-      prisma.pageView.groupBy({ by: ['path'], _count: { path: true }, orderBy: { _count: { path: 'desc' } }, take: 10 }),
-      prisma.pageView.groupBy({ by: ['browser'], _count: { browser: true }, orderBy: { _count: { browser: 'desc' } }, take: 5 }),
-      prisma.pageView.groupBy({ by: ['device'], _count: { device: true }, orderBy: { _count: { device: 'desc' } }, take: 5 }),
-      prisma.pageView.groupBy({ by: ['os'], _count: { os: true }, orderBy: { _count: { os: 'desc' } }, take: 5 }),
-      prisma.pageView.groupBy({ by: ['referrer'], where: { referrer: { not: null } }, _count: { referrer: true }, orderBy: { _count: { referrer: 'desc' } }, take: 10 }),
-      prisma.pageView.groupBy({ by: ['language'], _count: { language: true }, orderBy: { _count: { language: 'desc' } }, take: 5 }),
-      prisma.pageView.findMany({ where: { createdAt: { gte: thirtyDaysAgo } }, select: { createdAt: true }, orderBy: { createdAt: 'asc' } }),
-    ]);
-
-    // Build daily views for chart (last 14 days)
-    var dailyMap = {};
-    for (var i = 0; i < 14; i++) {
-      var d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-      dailyMap[d.toISOString().slice(0, 10)] = 0;
-    }
-    recentViews.forEach(function (v) {
-      var day = v.createdAt.toISOString().slice(0, 10);
-      if (dailyMap[day] !== undefined) dailyMap[day]++;
-    });
-    var dailyViews = Object.entries(dailyMap).sort().map(function (e) { return { date: e[0], views: e[1] }; });
-
-    // Today's views
-    var todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    var todayViews = recentViews.filter(function (v) { return v.createdAt >= todayStart; }).length;
-
-    res.json({
-      totalViews,
-      last30Views,
-      last7Views,
-      todayViews,
-      uniqueSessions: uniqueSessions.length,
-      dailyViews,
-      topPages: topPages.map(function (p) { return { path: p.path, views: p._count.path }; }),
-      browsers: browsers.map(function (b) { return { name: b.browser, count: b._count.browser }; }),
-      devices: devices.map(function (d) { return { name: d.device, count: d._count.device }; }),
-      osSystems: osSystems.map(function (o) { return { name: o.os, count: o._count.os }; }),
-      referrers: referrers.filter(function (r) { return r.referrer; }).map(function (r) { return { name: r.referrer, count: r._count.referrer }; }),
-      languages: languages.map(function (l) { return { name: l.language, count: l._count.language }; }),
-    });
-  } catch (err) {
-    console.error('Summary error:', err);
-    res.status(500).json({ error: 'Failed to fetch summary' });
-  }
+  res.json({
+    ...totals[0],
+    last30Views,
+    last7Views,
+    todayViews: dailyViews.at(-1).views,
+    dailyViews,
+    topPages: topPages.map(({ name, count }) => ({ path: name, views: count })),
+    browsers,
+    devices,
+    osSystems,
+    referrers,
+    languages,
+  });
 });
 
-// Simple UA parsing helpers
+async function breakdown(field, take) {
+  const rows = await prisma.pageView.groupBy({
+    by: [field],
+    ...(field === 'path' ? {} : { where: { [field]: { not: null } } }),
+    _count: { [field]: true },
+    orderBy: { _count: { [field]: 'desc' } },
+    take,
+  });
+  return rows.map(row => ({ name: row[field], count: row._count[field] }));
+}
+
+function referrerOrigin(referrer) {
+  if (typeof referrer !== 'string') return null;
+  try {
+    const url = new URL(referrer);
+    return ['http:', 'https:'].includes(url.protocol) ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+function screenSize(value) {
+  return Number.isInteger(value) && value > 0 && value <= 32767 ? value : null;
+}
+
 function parseDevice(ua) {
   if (!ua) return 'unknown';
-  if (/mobile|android|iphone|ipad/i.test(ua)) return 'mobile';
-  if (/tablet|ipad/i.test(ua)) return 'tablet';
+  if (/tablet|ipad/i.test(ua) || (/android/i.test(ua) && !/mobile/i.test(ua))) return 'tablet';
+  if (/mobile|android|iphone/i.test(ua)) return 'mobile';
   return 'desktop';
 }
 
 function parseBrowser(ua) {
   if (!ua) return 'unknown';
-  if (/edg\//i.test(ua)) return 'Edge';
-  if (/chrome/i.test(ua) && !/chromium/i.test(ua)) return 'Chrome';
-  if (/firefox/i.test(ua)) return 'Firefox';
-  if (/safari/i.test(ua) && !/chrome/i.test(ua)) return 'Safari';
-  if (/opera|opr\//i.test(ua)) return 'Opera';
+  if (/edg(?:a|ios)?\/|edge\//i.test(ua)) return 'Edge';
+  if (/opera|opr\/|opios\//i.test(ua)) return 'Opera';
+  if (/chrome|crios/i.test(ua)) return 'Chrome';
+  if (/firefox|fxios/i.test(ua)) return 'Firefox';
+  if (/safari/i.test(ua)) return 'Safari';
   return 'other';
 }
 
 function parseOS(ua) {
   if (!ua) return 'unknown';
   if (/windows/i.test(ua)) return 'Windows';
+  if (/iphone|ipad|ipod/i.test(ua)) return 'iOS';
+  if (/android/i.test(ua)) return 'Android';
   if (/macintosh|mac os/i.test(ua)) return 'macOS';
   if (/linux/i.test(ua)) return 'Linux';
-  if (/android/i.test(ua)) return 'Android';
-  if (/iphone|ipad/i.test(ua)) return 'iOS';
   return 'other';
 }
 

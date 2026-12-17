@@ -1,66 +1,36 @@
-var createError = require('http-errors');
-var express = require('express');
-var path = require('path');
-var cookieParser = require('cookie-parser');
-var logger = require('morgan');
-var cors = require('cors');
+const express = require('express');
+const path = require('node:path');
+const logger = require('morgan');
+const cors = require('cors');
+const requireAdmin = require('./require-admin');
+const analyticsRouter = require('./routes/analytics');
+const contactRouter = require('./routes/contact');
 
-var indexRouter = require('./routes/index');
-var analyticsRouter = require('./routes/analytics');
-var contactRouter = require('./routes/contact');
+const app = express();
+const allowedOrigins = [
+  process.env.FRONTEND_URL || 'https://arthurbarcelosportfolio.netlify.app',
+  ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:8080', 'http://localhost:8081']),
+];
 
-var app = express();
-
-// CORS — allow frontend origin
-var allowedOrigins = [
-  'http://localhost:8080',
-  'http://localhost:8081',
-  'https://arthurbarcelosportfolio.netlify.app',
-  process.env.FRONTEND_URL
-].filter(Boolean);
-
-app.use(cors({
-  origin: function (origin, callback) {
-    if (!origin || allowedOrigins.indexOf(origin) !== -1) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
-  credentials: true
-}));
-
-// view engine setup
-app.set('views', path.join(__dirname, 'views'));
-app.set('view engine', 'jade');
-
+app.disable('x-powered-by');
+app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
+app.use(cors({ origin: allowedOrigins }));
 app.use(logger('dev'));
-app.use(express.json({ limit: '10kb' }));
-app.use(express.urlencoded({ extended: false }));
-app.use(cookieParser());
-app.use(express.static(path.join(__dirname, 'public')));
 
-// Dashboard route
-app.get('/dashboard', function(req, res) {
-  res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
+app.get(['/', '/healthz'], (req, res) => res.json({ ok: true }));
+app.get(['/dashboard', '/dashboard.html'], requireAdmin, (req, res) => {
+  res.sendFile(path.join(__dirname, 'views', 'dashboard.html'));
 });
 
-// Trust proxy for IP-based info
-app.set('trust proxy', 1);
-
-app.use('/', indexRouter);
+app.use(express.json({ limit: '40kb', inflate: false }));
 app.use('/api/analytics', analyticsRouter);
 app.use('/api/contact', contactRouter);
-
-// catch 404 and forward to error handler
-app.use(function(req, res, next) {
-  next(createError(404));
-});
-
-// error handler
-app.use(function(err, req, res, next) {
-  res.status(err.status || 500);
-  res.json({ error: req.app.get('env') === 'development' ? err.message : 'Internal Server Error' });
+app.use((req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = err.status || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: status >= 500 ? 'Internal Server Error' : err.message });
 });
 
 module.exports = app;

@@ -1,226 +1,129 @@
 <template>
-    <section class="Section-Projects">
-        <div class="section-header">
-            <h2>Projects</h2>
-            <p class="section-subtitle">A selection of things I've built with passion and purpose</p>
+  <section id="projects" class="section-frame" aria-labelledby="projects-title">
+    <div class="shell projects-content">
+      <h2 id="projects-title" class="section-title">Projetos</h2>
+
+      <article :id="featured.id" class="featured-project">
+        <div class="project-overview">
+          <p class="eyebrow">{{ featured.category }}</p>
+          <h3>{{ featured.title }}</h3>
+          <p class="prose">{{ featured.description }}</p>
+          <ul class="project-stack" aria-label="Tecnologias">
+            <li v-for="tech in featured.stack" :key="tech">{{ tech }}</li>
+          </ul>
+          <a class="text-link" :href="featured.url" target="_blank" rel="noopener noreferrer">
+            Abrir {{ featured.title }} <span aria-hidden="true">↗</span>
+          </a>
         </div>
-        <div class="my-projects flex">
-            <div class="card" v-for="project in projects" :key="project.title">
-                <div class="image" :class="project.imageClass">
-                    <span v-if="project.featured" class="featured-badge">Featured</span>
-                </div>
-                <div class="content">
-                    <a :href="project.url" target="_blank" rel="noopener noreferrer">
-                        <span class="title">{{ project.title }}</span>
-                    </a>
-                    <p class="desc">{{ project.description }}</p>
-                    <div class="stack">
-                        <span class="tag" v-for="tech in project.stack" :key="tech">{{ tech }}</span>
-                    </div>
-                    <a class="action" :href="project.url" target="_blank" rel="noopener noreferrer">
-                        Find out more
-                        <span aria-hidden="true">→</span>
-                    </a>
-                </div>
-            </div>
-        </div>
-    </section>
+        <dl class="case-details">
+          <div v-for="detail in featured.caseStudy" :key="detail.label">
+            <dt>{{ detail.label }}</dt>
+            <dd class="prose">{{ detail.text }}</dd>
+          </div>
+        </dl>
+      </article>
+
+      <div class="project-grid">
+        <article v-for="project in otherProjects" :id="project.id" :key="project.id" class="project-card">
+          <img :src="images[project.id]" :alt="project.imageAlt" loading="lazy" width="960" height="480">
+          <div class="project-overview">
+            <p class="eyebrow">{{ project.category }}</p>
+            <h3>{{ project.title }}</h3>
+            <p class="prose">{{ project.description }}</p>
+            <ul class="project-stack" aria-label="Tecnologias">
+              <li v-for="tech in project.stack" :key="tech">{{ tech }}</li>
+            </ul>
+            <a class="text-link" :href="project.url" target="_blank" rel="noopener noreferrer">
+              Abrir {{ project.title }} <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
 </template>
 
 <script setup>
-const projects = [
-    {
-        title: 'AcSocial',
-        imageClass: 'acsocial',
-        featured: true,
-        description: 'Institutional website for an NGO dedicated to the social inclusion and rehabilitation of people with physical disabilities. The project involved structuring content, accessible design, and a focus on empathetic and functional communication.',
-        stack: ['React', 'Java', 'CSS'],
-        url: 'https://acmaisaudepravoce.com/'
-    },
-    {
-        title: 'UNPNews',
-        imageClass: 'unpnews',
-        featured: false,
-        description: 'A news portal developed for a university, designed to keep students and faculty informed about campus events, academic achievements, and important announcements. The platform features a simple and intuitive interface for easy navigation. Users can post articles, comment, and share news.',
-        stack: ['PHP', 'MySQL', 'Bootstrap'],
-        url: 'https://unpnews.com/'
-    },
-    {
-        title: 'MultiMobi',
-        imageClass: 'multimobi',
-        featured: false,
-        description: 'An urban mobility application designed to provide users with real-time information on public transportation options, including bus routes, schedules, and traffic updates. The app aims to enhance the commuting experience by offering efficient route planning and promoting sustainable transportation choices.',
-        stack: ['React', 'Express', 'React Native', 'Firebase', 'Google Maps API'],
-        url: 'https://multi-bus-develop.vercel.app/'
-    }
-];
+import portfolio from '../portfolio.json'
+import acsocialImage from '../assets/acsaude.webp'
+import unpnewsImage from '../assets/unpnews.webp'
+
+const [featured, ...otherProjects] = portfolio.projects
+const images = { acsocial: acsocialImage, unpnews: unpnewsImage }
 </script>
 
 <style scoped>
-.Section-Projects {
-    min-height: 100vh;
-    padding: 100px 20px 50px 20px;
-    background-color: transparent;
-    color: white;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
+.projects-content {
+  display: grid;
+  gap: clamp(16px, 3vw, 30px);
 }
-
-.section-header {
-    text-align: center;
-    margin-bottom: 10px;
+.featured-project, .project-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
 }
-
-.section-subtitle {
-    font-size: 1rem;
-    color: rgba(255, 255, 255, 0.5);
-    margin-top: 8px;
-    font-weight: 300;
-    letter-spacing: 0.3px;
+.featured-project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-top-color: var(--violet);
+  background: linear-gradient(135deg, #211735, var(--surface) 55%);
 }
-
-.my-projects {
-    margin-top: 40px;
-    gap: 40px;
-    justify-content: center;
-    flex-wrap: wrap;
-    align-items: flex-start;
+.project-overview {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 12px;
+  padding: clamp(18px, 3.5vw, 36px);
 }
-
-/* Card */
-.card {
-    max-width: 320px;
-    border-radius: 0.75rem;
-    background-color: rgba(255, 255, 255, 0.75);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.5);
-    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    transition: transform 0.3s ease, box-shadow 0.3s ease, background-color 0.3s ease;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-    will-change: transform, backdrop-filter;
+.project-overview h3 {
+  margin: 0;
+  font-size: clamp(1.65rem, 4vw, 2.85rem);
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -.055em;
 }
-
-.card:hover {
-    transform: translateY(-5px) translateZ(0); 
-    background-color: rgba(255, 255, 255, 0.95);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+.project-overview .project-stack {
+  margin-block: 3px;
 }
-
-.card a {
-    text-decoration: none
+.case-details {
+  display: grid;
+  align-content: center;
+  gap: 19px;
+  margin: 0;
+  padding: clamp(18px, 3.5vw, 36px);
+  border-left: 1px solid var(--line);
 }
-
-.content {
-    padding: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    flex-grow: 1;
+.case-details dt {
+  color: var(--cyan);
+  font: 500 .83rem/1.5 var(--mono);
 }
-
-.image {
-    object-fit: cover;
-    width: 100%;
-    height: 180px;
-    background-color: rgb(239, 205, 255);
-    background-size: cover;
-    background-position: center top;
-    position: relative;
+.case-details dd {
+  margin: 3px 0 0;
 }
-
-.featured-badge {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    background: linear-gradient(135deg, #8B5DFF, #3bbee6);
-    color: #fff;
-    font-size: 0.7rem;
-    font-weight: 700;
-    padding: 4px 12px;
-    border-radius: 9999px;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: inherit;
 }
-
-.image.acsocial {
-    background-image: url('@/assets/acsaude.png');
+.project-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+  object-fit: cover;
+  object-position: top;
 }
-
-.image.unpnews {
-    background-image: url('@/assets/unpnews.png');
+.project-card h3 {
+  font-size: clamp(1.55rem, 3vw, 2rem);
 }
-
-.image.multimobi {
-    background-image: url('@/assets/multimobi.png');
+@media (max-width: 740px) {
+  .featured-project, .project-grid { grid-template-columns: 1fr; }
+  .case-details {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
 }
-
-.title {
-    color: #111827;
-    font-size: 1.25rem;
-    line-height: 1.75rem;
-    font-weight: 700;
-}
-
-.desc {
-    margin-top: 0.75rem;
-    color: #4B5563;
-    font-size: 0.9rem;
-    line-height: 1.4rem;
-    flex-grow: 1;
-}
-
-.stack {
-    margin-top: 1.25rem;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.tag {
-    background-color: #F3F4F6;
-    color: #374151;
-    font-size: 0.75rem;
-    font-weight: 600;
-    padding: 0.25rem 0.75rem;
-    border-radius: 9999px;
-    transition: background-color 0.2s ease;
-}
-
-.tag:hover {
-    background-color: #E5E7EB;
-}
-
-.action {
-    display: inline-flex;
-    margin-top: 1.5rem;
-    color: #ffffff;
-    font-size: 0.9rem;
-    font-weight: 600;
-    align-items: center;
-    gap: 0.5rem;
-    background-color: #2563EB;
-    padding: 0.5rem 1rem;
-    border-radius: 0.375rem;
-    width: fit-content;
-    transition: background-color 0.3s ease;
-}
-
-.action:hover {
-    background-color: #1D4ED8;
-}
-
-.action span {
-    transition: transform .3s ease;
-}
-
-.action:hover span {
-    transform: translateX(4px);
-}
-/* End Card */
 </style>

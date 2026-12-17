@@ -52,6 +52,8 @@
         .refresh-btn:hover { background: rgba(139, 93, 255, 0.25); }
 
         .last-updated { font-size: 0.8rem; color: #6b7280; }
+        .refresh-status { color: #fda4af; margin-bottom: 12px; }
+        .refresh-status:empty { display: none; }
 
         /* Stats grid */
         .stats-grid {
@@ -337,8 +339,9 @@
 
         <!-- Analytics Tab -->
         <div id="tab-analytics">
+            <p class="refresh-status" id="analyticsStatus" role="status"></p>
             <div class="stats-grid">
-                <div class="stat-card"><div class="label">Today</div><div class="value rose" id="todayViews">-</div></div>
+                <div class="stat-card"><div class="label">Today (UTC)</div><div class="value rose" id="todayViews">-</div></div>
                 <div class="stat-card"><div class="label">Last 7 Days</div><div class="value green" id="last7Views">-</div></div>
                 <div class="stat-card"><div class="label">Last 30 Days</div><div class="value blue" id="last30Views">-</div></div>
                 <div class="stat-card"><div class="label">Total Views</div><div class="value purple" id="totalViews">-</div></div>
@@ -390,125 +393,151 @@
         <div id="tab-messages" style="display: none;">
             <div class="panel">
                 <h3>Contact Messages</h3>
+                <p class="refresh-status" id="messagesStatus" role="status"></p>
                 <div id="messagesContainer"><div class="empty-state">No messages yet</div></div>
             </div>
         </div>
     </div>
 
     <script>
-        var API = window.location.origin;
+        let loading = false;
 
-        function switchTab(tab, el) {
-            document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
-            el.classList.add('active');
+        function switchTab(tab, button) {
+            document.querySelectorAll('.tab').forEach(item => item.classList.remove('active'));
+            button.classList.add('active');
             document.getElementById('tab-analytics').style.display = tab === 'analytics' ? 'block' : 'none';
             document.getElementById('tab-messages').style.display = tab === 'messages' ? 'block' : 'none';
         }
 
-        function escapeHtml(str) {
-            var div = document.createElement('div');
-            div.textContent = str;
-            return div.innerHTML;
+        function element(tag, className, text) {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined) node.textContent = text;
+            return node;
         }
 
         function renderBars(containerId, items, colorClass) {
-            var container = document.getElementById(containerId);
-            if (!items || items.length === 0) {
-                container.innerHTML = '<div class="empty-state">No data yet</div>';
+            const container = document.getElementById(containerId);
+            if (items.length === 0) {
+                container.replaceChildren(element('div', 'empty-state', 'No data yet'));
                 return;
             }
-            var max = Math.max.apply(null, items.map(function(i) { return i.count || i.views || 0; }));
-            container.innerHTML = items.map(function(item) {
-                var val = item.count || item.views || 0;
-                var pct = max > 0 ? (val / max * 100) : 0;
-                var label = item.name || item.path || 'unknown';
-                return '<div class="bar-row">' +
-                    '<span class="bar-label" title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</span>' +
-                    '<div class="bar-track"><div class="bar-fill ' + colorClass + '" style="width:' + pct + '%"></div>' +
-                    '<span class="bar-count">' + val + '</span></div></div>';
-            }).join('');
+
+            const count = item => item.count ?? item.views;
+            const max = Math.max(1, ...items.map(count));
+            const rows = items.map(item => {
+                const row = element('div', 'bar-row');
+                const label = element('span', 'bar-label', item.name ?? item.path);
+                label.title = label.textContent;
+                const track = element('div', 'bar-track');
+                const fill = element('div', 'bar-fill ' + colorClass);
+                fill.style.width = count(item) / max * 100 + '%';
+                track.append(fill, element('span', 'bar-count', count(item)));
+                row.append(label, track);
+                return row;
+            });
+            container.replaceChildren(...rows);
         }
 
         function renderDailyChart(dailyViews) {
-            var container = document.getElementById('dailyChart');
-            if (!dailyViews || dailyViews.length === 0) {
-                container.innerHTML = '<div class="empty-state">No data yet</div>';
-                return;
-            }
-            var max = Math.max.apply(null, dailyViews.map(function(d) { return d.views; }));
-            if (max === 0) max = 1;
-            container.innerHTML = dailyViews.map(function(d) {
-                var pct = (d.views / max * 100);
-                var dayLabel = d.date.slice(5); // MM-DD
-                return '<div class="chart-bar-wrapper">' +
-                    '<span class="chart-bar-count">' + (d.views || '') + '</span>' +
-                    '<div class="chart-bar" style="height:' + Math.max(pct, 3) + '%" title="' + d.date + ': ' + d.views + ' views"></div>' +
-                    '<span class="chart-label">' + dayLabel + '</span></div>';
-            }).join('');
+            const max = Math.max(1, ...dailyViews.map(day => day.views));
+            const bars = dailyViews.map(day => {
+                const wrapper = element('div', 'chart-bar-wrapper');
+                const bar = element('div', 'chart-bar');
+                bar.style.height = Math.max(day.views / max * 100, 3) + '%';
+                bar.title = day.date + ' · ' + day.views + ' views';
+                wrapper.append(
+                    element('span', 'chart-bar-count', day.views || ''),
+                    bar,
+                    element('span', 'chart-label', day.date.slice(5))
+                );
+                return wrapper;
+            });
+            document.getElementById('dailyChart').replaceChildren(...bars);
         }
 
         function formatDate(iso) {
-            var d = new Date(iso);
-            return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
         }
 
-        async function loadAnalytics() {
-            try {
-                var res = await fetch(API + '/api/analytics/summary');
-                var data = await res.json();
-                document.getElementById('totalViews').textContent = data.totalViews;
-                document.getElementById('last30Views').textContent = data.last30Views;
-                document.getElementById('last7Views').textContent = data.last7Views;
-                document.getElementById('todayViews').textContent = data.todayViews;
-                document.getElementById('uniqueSessions').textContent = data.uniqueSessions;
+        function renderAnalytics(data) {
+            for (const key of ['totalViews', 'last30Views', 'last7Views', 'todayViews', 'uniqueSessions']) {
+                document.getElementById(key).textContent = data[key];
+            }
+            renderDailyChart(data.dailyViews);
+            renderBars('topPages', data.topPages, 'purple');
+            renderBars('browsers', data.browsers, 'blue');
+            renderBars('devices', data.devices, 'green');
+            renderBars('osSystems', data.osSystems, 'amber');
+            renderBars('languages', data.languages, 'cyan');
+            renderBars('referrers', data.referrers, 'rose');
+        }
 
-                renderDailyChart(data.dailyViews);
-                renderBars('topPages', data.topPages, 'purple');
-                renderBars('browsers', data.browsers, 'blue');
-                renderBars('devices', data.devices, 'green');
-                renderBars('osSystems', data.osSystems, 'amber');
-                renderBars('languages', data.languages, 'cyan');
-                renderBars('referrers', data.referrers, 'rose');
-            } catch (e) {
-                console.error('Failed to load analytics:', e);
+        function renderMessages(messages) {
+            const badge = document.getElementById('msgBadge');
+            const container = document.getElementById('messagesContainer');
+            badge.textContent = messages.length;
+            badge.style.display = messages.length ? 'inline-flex' : 'none';
+
+            if (!messages.length) {
+                container.replaceChildren(element('div', 'empty-state', 'No messages yet'));
+                return;
+            }
+
+            const table = element('table', 'messages-table');
+            const heading = table.createTHead().insertRow();
+            for (const label of ['Name', 'Email', 'Message', 'Date']) {
+                const header = element('th', '', label);
+                header.scope = 'col';
+                heading.append(header);
+            }
+            const body = table.createTBody();
+            for (const message of messages) {
+                const row = body.insertRow();
+                const text = element('td', 'msg-text', message.message);
+                text.title = text.textContent;
+                row.append(
+                    element('td', 'msg-name', message.name),
+                    element('td', 'msg-email', message.email),
+                    text,
+                    element('td', 'msg-date', formatDate(message.createdAt))
+                );
+            }
+            container.replaceChildren(table);
+        }
+
+        async function loadPanel(url, statusId, render) {
+            const status = document.getElementById(statusId);
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                render(await response.json());
+                status.textContent = '';
+                return true;
+            } catch (error) {
+                status.textContent = 'Could not refresh. Try again in a moment.';
+                console.error(error);
+                return false;
             }
         }
 
-        async function loadMessages() {
+        async function loadAll() {
+            if (loading || document.hidden) return;
+            loading = true;
             try {
-                var res = await fetch(API + '/api/contact');
-                var messages = await res.json();
-                var badge = document.getElementById('msgBadge');
-                var container = document.getElementById('messagesContainer');
-
-                if (!messages || messages.length === 0) {
-                    container.innerHTML = '<div class="empty-state">No messages yet</div>';
-                    badge.style.display = 'none';
-                    return;
+                const results = await Promise.all([
+                    loadPanel('/api/analytics/summary', 'analyticsStatus', renderAnalytics),
+                    loadPanel('/api/contact', 'messagesStatus', renderMessages),
+                ]);
+                if (results.every(Boolean)) {
+                    document.getElementById('lastUpdated').textContent = 'Updated: ' + formatDate(Date.now());
                 }
-
-                badge.textContent = messages.length;
-                badge.style.display = 'inline-flex';
-
-                container.innerHTML = '<table class="messages-table"><thead><tr>' +
-                    '<th>Name</th><th>Email</th><th>Message</th><th>Date</th></tr></thead><tbody>' +
-                    messages.map(function(m) {
-                        return '<tr><td class="msg-name">' + escapeHtml(m.name) + '</td>' +
-                            '<td class="msg-email">' + escapeHtml(m.email) + '</td>' +
-                            '<td class="msg-text" title="' + escapeHtml(m.message) + '">' + escapeHtml(m.message) + '</td>' +
-                            '<td class="msg-date">' + formatDate(m.createdAt) + '</td></tr>';
-                    }).join('') + '</tbody></table>';
-            } catch (e) {
-                console.error('Failed to load messages:', e);
+            } finally {
+                loading = false;
             }
         }
 
-        function loadAll() {
-            loadAnalytics();
-            loadMessages();
-            document.getElementById('lastUpdated').textContent = 'Updated: ' + new Date().toLocaleTimeString('pt-BR');
-        }
-
+        document.addEventListener('visibilitychange', loadAll);
         loadAll();
         setInterval(loadAll, 30000);
     </script>
